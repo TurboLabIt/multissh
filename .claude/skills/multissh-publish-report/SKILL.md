@@ -8,8 +8,6 @@ argument-hint: "<artifact link or slug> | new"
 
 Turns `/tmp/inventory.csv` into an interactive, color-coded table on a claude.ai artifact: sort by any column, search, filter by server list, hide the all-green hosts, tap a colored cell for the reason.
 
-The page can also check another `inventory.csv` without Claude: **Load an inventory.csv**, or drop the file on it. That file is read in the viewer's browser only (never saved, nothing sent), and judged against the references baked in at the last publish: php.net's branches, Sury's builds, endoflife.date's dates for the OSes the published CSV named. An OS the published CSV didn't name comes out grey. To share a new inventory, or refresh those references, run this skill again.
-
 ## 1. Which artifact
 
 `$ARGUMENTS` says where the report goes:
@@ -48,7 +46,7 @@ One sentence plus the artifact's URL. For a new artifact, also the slug, so the 
 
 build-report.sh only gathers the facts (the CSV, php.net's active branches, endoflife.date's releases, the `phpX.Y-cli` version of every Sury dist), the page's script does the judging. A rule changes in `report.html`, nowhere else.
 
-- **OS**: green while endoflife.date's `eol` date for the release (`os` + `os_version`) is in the future (on the viewer's day, never one before the build's), i.e. free security support (Ubuntu standard support, Debian including LTS). Red after it: paid extended support (Ubuntu Pro ESM, Debian ELTS) doesn't count. Grey when endoflife.date doesn't know the release
+- **OS**: green while endoflife.date's `eol` date for the release (`os` + `os_version`) is in the future, i.e. free security support (Ubuntu standard support, Debian including LTS). Red after it: paid extended support (Ubuntu Pro ESM, Debian ELTS) doesn't count. Grey when endoflife.date doesn't know the release
 - **Sury's reference build** of a branch: the newest `phpX.Y-cli` across all the dists Sury serves, compared the dpkg way, the revision after the dash included. Only that revision, or a later one, carries the fixes
 - **PHP green**: php.net still lists the branch as supported (php.net/releases/active.php) and the installed build is at least the reference build
 - **PHP orange**: php.net dropped the branch, the installed build is at least the reference build, and Sury's dist for the host's OS release (endoflife.date's codename) ships that reference build too

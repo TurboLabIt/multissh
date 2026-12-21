@@ -5,7 +5,7 @@
 <meta name="generator" content="multissh-publish-report">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Server inventory</title>
-<meta name="claude:search" content="An interactive table of a server fleet inventory, one row per host with its OS, kernel, SSH, nginx, MySQL and PHP versions. OS cells are green while the release still gets security updates and red once it is end of life; each PHP build is green, orange or red by how current and patched it is. Sort by any column, search, filter by server list or hide the all-green hosts, or load another inventory.csv to check it the same way.">
+<meta name="claude:search" content="An interactive table of a server fleet inventory, one row per host with its OS, kernel, SSH, nginx, MySQL and PHP versions. OS cells are green while the release still gets security updates and red once it is end of life; each PHP build is green, orange or red by how current and patched it is. Sort by any column, search, filter by server list or hide the all-green hosts.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Libre+Caslon+Text&display=swap">
@@ -36,14 +36,6 @@ input[type=search]{flex:1 1 260px}
 label.tg{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
 label.tg input{width:20px;height:20px;accent-color:var(--teal)}
 :focus-visible{outline:2px solid var(--teal);outline-offset:2px}
-.btn{position:relative;display:inline-flex;align-items:center;height:44px;padding:0 14px;border:1px solid var(--teal);border-radius:8px;color:var(--teal);font-weight:500;cursor:pointer;background:var(--bg)}
-.btn:hover{background:var(--head)}
-.btn:focus-within{outline:2px solid var(--teal);outline-offset:2px}
-.btn input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
-#upl{margin:0 0 12px;padding:10px 14px;border-radius:8px;font-size:15px;background:var(--ok);color:var(--ok-i)}
-#upl.warn{background:var(--warn);color:var(--warn-i)}#upl.bad{background:var(--bad);color:var(--bad-i)}
-#upl button{font:inherit;font-weight:600;color:inherit;background:none;border:0;padding:4px 0;text-decoration:underline;cursor:pointer}
-body.drag::after{content:"Drop inventory.csv to check it";position:fixed;inset:12px;z-index:9;display:flex;align-items:center;justify-content:center;border:3px dashed var(--teal);border-radius:16px;background:color-mix(in srgb,var(--bg) 90%,transparent);color:var(--teal);font:400 30px "Libre Caslon Text",Georgia,serif;pointer-events:none}
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);margin:0 0 12px;padding:0}
 .legend li{list-style:none}
 .sw{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px}
@@ -88,9 +80,7 @@ footer a{color:var(--teal)}
 <input type="search" id="q" placeholder="Search hosts, versions, folders" aria-label="Search">
 <select id="list" aria-label="Server list"><option value="">All lists</option></select>
 <label class="tg"><input type="checkbox" id="clean"> Hide all-green hosts</label>
-<label class="btn" title="Or drop the file anywhere on the page">Load an inventory.csv<input type="file" id="file" accept=".csv,text/csv,text/plain"></label>
 </div>
-<p id="upl" hidden aria-live="polite"></p>
 <ul class="legend">
 <li><span class="sw ok"></span>OS supported · PHP current and supported</li>
 <li><span class="sw warn"></span>PHP end of life, but on Sury's newest patched build</li>
@@ -164,11 +154,7 @@ try {
   if (!el('data-csv')) throw new Error('no data: build-report.sh fills this page in');
 
   const META = JSON.parse(dec('data-meta'));
-  const pad = n => String(n).padStart(2, '0');
-  const stamp = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
-  // endoflife.date's dates are known ahead, so an OS is judged on the viewer's day, never one before the build's
-  const TODAY = [META.date, stamp(new Date()).slice(0, 10)].sort().pop();
-  const REF_DAYS = Math.round((Date.parse(TODAY) - Date.parse(META.date)) / 864e5);
+  const TODAY = META.date;
 
   // php.net: the branches it still supports, with their latest release
   const PHPNET = JSON.parse(dec('data-php')), ACTIVE = {};
@@ -191,11 +177,8 @@ try {
 
   function osInfo(os, ver) {
     const name = (os + ' ' + ver).trim();
-    if (!os) return {st: 'na', code: '', why: 'the OS wasn’t reported'};
-    // a loaded CSV can name an OS the published one didn't, and the page can't fetch endoflife.date itself
-    if (!EOL[os]) return {st: 'na', code: '', why: 'this page holds no endoflife.date data about ' + os + ': publish this CSV with the multissh-publish-report skill to check it'};
-    const rel = EOL[os].find(r => String(r.cycle) === ver);
-    if (!rel) return {st: 'na', code: '', why: 'endoflife.date knows nothing about ' + name};
+    const rel = (EOL[os] || []).find(r => String(r.cycle) === ver);
+    if (!rel) return {st: 'na', code: '', why: name ? 'endoflife.date knows nothing about ' + name : 'the OS wasn’t reported'};
     const code = rel.codename ? String(rel.codename).split(' ')[0].toLowerCase() : '';
     const full = name + (rel.codename ? ' (' + rel.codename + ')' : '');
     if (rel.eol === false || (typeof rel.eol === 'string' && rel.eol >= TODAY))
@@ -223,82 +206,62 @@ try {
   }
 
   // the CSV: header, then one row per host; a failed one is "reference|list_name|COLLECTION FAILED"
-  function parse(text) {
-    if (text.charCodeAt(0) === 65279) text = text.slice(1);
-    const lines = text.split(/\r?\n/).filter(l => l.trim() !== '');
-    if (!lines.length || !/^reference\|list_name(\||$)/.test(lines[0])) throw new Error('it isn’t inventory.sh’s CSV, its first line doesn’t start with reference|list_name');
-    if (lines.length < 2) throw new Error('it has the header but no hosts');
-    const cols = lines[0].split('|').map(c => c.trim());
-    const ix = n => cols.indexOf(n);
-    const order = FIRST.map(ix).filter(i => i >= 0).concat(cols.map((c, i) => i).filter(i => FIRST.indexOf(cols[i]) < 0));
-    const C = {os: ix('os'), ver: ix('os_version'), php: ix('php_versions'), host: ix('hostname'), list: ix('list_name'), www: ix('/var/www')};
-    const WHY = [];
-    const rows = lines.slice(1).map((l, n) => {
-      const f = l.split('|').map(x => x.trim()), r = {n, f, failed: f[2] === 'COLLECTION FAILED' && f.length < cols.length};
-      r.key = (!r.failed && f[C.host]) || f[0];
-      if (r.failed) { r.os = {st: 'na', why: ''}; r.php = []; r.st = 'bad'; return r; }
-      r.os = osInfo(f[C.os] || '', f[C.ver] || '');
-      r.os.w = WHY.push(f[0] + ' · ' + r.os.why) - 1;
-      r.php = (f[C.php] || '').split(',').map(x => x.trim()).filter(Boolean).map(v => {
-        const p = phpInfo(v, r.os.code);
-        p.v = v;
-        p.w = WHY.push(f[0] + ' · PHP ' + v + ': ' + p.why) - 1;
-        return p;
-      });
-      r.st = [r.os.st].concat(r.php.map(p => p.st)).reduce((a, s) => RANK[s] > RANK[a] ? s : a, 'na');
-      return r;
+  const lines = dec('data-csv').split('\n').filter(l => l.trim() !== '');
+  const cols = lines[0].split('|');
+  const ix = n => cols.indexOf(n);
+  const order = FIRST.map(ix).filter(i => i >= 0).concat(cols.map((c, i) => i).filter(i => FIRST.indexOf(cols[i]) < 0));
+  const C = {os: ix('os'), ver: ix('os_version'), php: ix('php_versions'), host: ix('hostname'), list: ix('list_name'), www: ix('/var/www')};
+  const WHY = [];
+  const rows = lines.slice(1).map((l, n) => {
+    const f = l.split('|').map(x => x.trim()), r = {n, f, failed: f[2] === 'COLLECTION FAILED' && f.length < cols.length};
+    r.key = (!r.failed && f[C.host]) || f[0];
+    if (r.failed) { r.os = {st: 'na', why: ''}; r.php = []; r.st = 'bad'; return r; }
+    r.os = osInfo(f[C.os] || '', f[C.ver] || '');
+    r.os.w = WHY.push(f[0] + ' · ' + r.os.why) - 1;
+    r.php = (f[C.php] || '').split(',').map(x => x.trim()).filter(Boolean).map(v => {
+      const p = phpInfo(v, r.os.code);
+      p.v = v;
+      p.w = WHY.push(f[0] + ' · PHP ' + v + ': ' + p.why) - 1;
+      return p;
     });
-    return {cols, order, C, rows, WHY};
-  }
+    r.st = [r.os.st].concat(r.php.map(p => p.st)).reduce((a, s) => RANK[s] > RANK[a] ? s : a, 'na');
+    return r;
+  });
+
+  // the figures count servers, not rows: several references can sit on one host
+  const servers = new Set(rows.map(r => r.key));
+  const count = test => new Set(rows.filter(test).map(r => r.key)).size;
+  const nAttn = count(r => r.st === 'bad'), nOs = count(r => r.os.st === 'bad');
+  const nPhpBad = count(r => r.php.some(p => p.st === 'bad')), nPhpWarn = count(r => r.php.some(p => p.st === 'warn'));
+  const nFail = rows.filter(r => r.failed).length;
+  const lists = [...new Set(rows.map(r => r.f[C.list]).filter(Boolean))];
+
+  el('title').textContent = nAttn ? nAttn + ' of ' + servers.size + ' servers need attention' : 'All ' + servers.size + ' servers are in order';
+  el('sub').textContent = 'Inventory of ' + (lists.join(', ') || 'no list') + ', collected ' + META.csv_time + '. Checked against php.net, Sury and endoflife.date on ' + META.built + '.';
+  const figs = [
+    {n: servers.size, l: 'servers, in ' + rows.length + ' rows'},
+    {n: nOs, l: 'on an end-of-life OS', c: nOs ? 'bad' : 'ok'},
+    {n: nPhpBad, l: 'with PHP to update or replace', c: nPhpBad ? 'bad' : 'ok'},
+    {n: nPhpWarn, l: 'on end-of-life PHP Sury still patches', c: nPhpWarn ? 'warn' : 'ok'}
+  ];
+  if (nFail) figs.push({n: nFail, l: 'hosts didn’t answer', c: 'bad'});
+  el('figs').innerHTML = figs.map(x => '<div class="fig ' + (x.c || '') + '"><b>' + x.n + '</b><span>' + esc(x.l) + '</span></div>').join('');
+  el('list').innerHTML += lists.map(x => '<option value="' + esc(x) + '">' + esc(x.replace(/\.txt$/, '')) + '</option>').join('');
 
   const S = {q: '', list: '', clean: false, col: -1, dir: 1};
-  let D = null;
-
-  // from: null for the CSV the skill published, {name, saved} for one loaded in the browser
-  function show(d, from) {
-    if (D && D.cols.join('|') !== d.cols.join('|')) S.col = -1;
-    D = d;
-    const rows = d.rows, C = d.C;
-    // the figures count servers, not rows: several references can sit on one host
-    const servers = new Set(rows.map(r => r.key));
-    const count = test => new Set(rows.filter(test).map(r => r.key)).size;
-    const nAttn = count(r => r.st === 'bad'), nOs = count(r => r.os.st === 'bad');
-    const nPhpBad = count(r => r.php.some(p => p.st === 'bad')), nPhpWarn = count(r => r.php.some(p => p.st === 'warn'));
-    const nFail = rows.filter(r => r.failed).length;
-    const lists = [...new Set(rows.map(r => r.f[C.list]).filter(Boolean))];
-    if (lists.indexOf(S.list) < 0) S.list = '';
-
-    el('title').textContent = nAttn ? nAttn + ' of ' + servers.size + ' servers need attention' : 'All ' + servers.size + ' servers are in order';
-    el('sub').textContent = 'Inventory of ' + (lists.join(', ') || 'no list') + (from
-      ? ', from ' + from.name + ' saved ' + from.saved + '. Checked in this browser against the php.net, Sury and endoflife.date snapshot of ' + META.built + '.'
-      : ', collected ' + META.csv_time + '. Checked against php.net, Sury and endoflife.date on ' + META.built + '.');
-    const figs = [
-      {n: servers.size, l: 'servers, in ' + rows.length + ' rows'},
-      {n: nOs, l: 'on an end-of-life OS', c: nOs ? 'bad' : 'ok'},
-      {n: nPhpBad, l: 'with PHP to update or replace', c: nPhpBad ? 'bad' : 'ok'},
-      {n: nPhpWarn, l: 'on end-of-life PHP Sury still patches', c: nPhpWarn ? 'warn' : 'ok'}
-    ];
-    if (nFail) figs.push({n: nFail, l: 'hosts didn’t answer', c: 'bad'});
-    el('figs').innerHTML = figs.map(x => '<div class="fig ' + (x.c || '') + '"><b>' + x.n + '</b><span>' + esc(x.l) + '</span></div>').join('');
-    el('list').innerHTML = '<option value="">All lists</option>' + lists.map(x => '<option value="' + esc(x) + '">' + esc(x.replace(/\.txt$/, '')) + '</option>').join('');
-    el('list').value = S.list;
-    el('why').hidden = true;
-    render();
-  }
 
   function cell(r, i) {
-    const v = r.f[i] || '', C = D.C;
+    const v = r.f[i] || '';
     if (i === C.os || i === C.ver) return '<td class="' + r.os.st + '" data-w="' + r.os.w + '" title="' + esc(r.os.why) + '">' + esc(v) + '</td>';
     if (i === C.php) return '<td class="php">' + r.php.map(p => '<button class="chip ' + p.st + '" data-w="' + p.w + '" title="' + esc(p.why) + '">' + esc(p.v) + '</button>').join('') + '</td>';
     return '<td' + (i === C.www ? ' class="www"' : '') + '>' + esc(v) + '</td>';
   }
   const rowHtml = r => '<tr>' + (r.failed
-    ? cell(r, 0) + '<td class="fail" colspan="' + (D.cols.length - 1) + '">' + esc(r.f[1] || '') + ': collection failed, the host didn’t hand its row back</td>'
-    : D.order.map(i => cell(r, i)).join('')) + '</tr>';
+    ? cell(r, 0) + '<td class="fail" colspan="' + (cols.length - 1) + '">' + esc(r.f[1] || '') + ': collection failed, the host didn’t hand its row back</td>'
+    : order.map(i => cell(r, i)).join('')) + '</tr>';
 
   function render() {
-    const cols = D.cols, rows = D.rows, C = D.C;
-    el('inv').tHead.innerHTML = '<tr>' + D.order.map(i => '<th><button data-c="' + i + '" aria-label="Sort by ' + esc(lab(cols[i])) + '">' + esc(lab(cols[i])) + '<i>' + (S.col === i ? (S.dir > 0 ? '↑' : '↓') : '') + '</i></button></th>').join('') + '</tr>';
+    el('inv').tHead.innerHTML = '<tr>' + order.map(i => '<th><button data-c="' + i + '" aria-label="Sort by ' + esc(lab(cols[i])) + '">' + esc(lab(cols[i])) + '<i>' + (S.col === i ? (S.dir > 0 ? '↑' : '↓') : '') + '</i></button></th>').join('') + '</tr>';
     const q = S.q.trim().toLowerCase();
     let shown = rows.filter(r => (!S.list || r.f[C.list] === S.list) && (!S.clean || r.st !== 'ok') && (!q || r.f.join(' ').toLowerCase().includes(q)));
     if (S.col >= 0) shown = shown.slice().sort((a, b) => S.dir * (a.f[S.col] || '').localeCompare(b.f[S.col] || '', undefined, {numeric: true, sensitivity: 'base'}) || a.n - b.n);
@@ -310,41 +273,11 @@ try {
     const h = e.target.closest('[data-c]');
     if (h) { const c = +h.dataset.c; S.dir = S.col === c ? -S.dir : 1; S.col = c; render(); return; }
     const w = e.target.closest('[data-w]');
-    if (w) { el('why').textContent = D.WHY[+w.dataset.w]; el('why').hidden = false; }
+    if (w) { el('why').textContent = WHY[+w.dataset.w]; el('why').hidden = false; }
   });
   el('q').addEventListener('input', e => { S.q = e.target.value; render(); });
   el('list').addEventListener('change', e => { S.list = e.target.value; render(); });
   el('clean').addEventListener('change', e => { S.clean = e.target.checked; render(); });
-
-  // another inventory.csv, picked or dropped: read and judged here, against this page's references; nothing is sent or kept
-  const PUBLISHED = parse(dec('data-csv'));
-  const ago = m => m < 120 ? m + ' minutes ago' : m < 2880 ? Math.round(m / 60) + ' hours ago' : Math.round(m / 1440) + ' days ago';
-  const back = () => D === PUBLISHED ? '' : ' <button type="button" id="back">Back to the published inventory</button>';
-  const note = (cls, html) => { el('upl').className = cls; el('upl').innerHTML = html; el('upl').hidden = !html; };
-  async function load(f) {
-    if (!f) return;
-    try {
-      if (f.size > 8 * 1048576) throw new Error('at ' + Math.round(f.size / 1048576) + ' MB it’s far bigger than an inventory');
-      const d = parse(await f.text());
-      const mins = Math.max(0, Math.round((Date.now() - f.lastModified) / 60000));
-      show(d, {name: f.name, saved: stamp(new Date(f.lastModified))});
-      const msg = ['Showing <b>' + esc(f.name) + '</b>, read in this browser only: it isn’t saved, and the published inventory stays as it is.'];
-      if (mins > 30) msg.push('The file was saved ' + ago(mins) + ': run inventory.sh again for a current picture.');
-      if (REF_DAYS > 7) msg.push('The PHP builds it’s judged against are ' + REF_DAYS + ' days old: rebuild the page with the multissh-publish-report skill to refresh them.');
-      note(mins > 30 || REF_DAYS > 7 ? 'warn' : '', msg.join(' ') + back());
-    } catch (err) {
-      note('bad', esc(f.name) + ' wasn’t loaded: ' + esc(err && err.message || err) + '.' + back());
-    }
-  }
-  el('file').addEventListener('change', e => { const i = e.target; load(i.files[0]).then(() => { i.value = ''; }); });
-  el('upl').addEventListener('click', e => { if (e.target.closest('#back')) { show(PUBLISHED, null); note('', ''); } });
-  const hasFiles = e => !!e.dataTransfer && [...e.dataTransfer.types].indexOf('Files') >= 0;
-  let depth = 0;
-  const undrag = () => { depth = 0; document.body.classList.remove('drag'); };
-  addEventListener('dragenter', e => { if (!hasFiles(e)) return; e.preventDefault(); depth++; document.body.classList.add('drag'); });
-  addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
-  addEventListener('dragleave', e => { if (hasFiles(e) && --depth <= 0) undrag(); });
-  addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); undrag(); load(e.dataTransfer.files[0]); });
 
   // the reference builds: what each color above was judged against
   const branches = [...new Set(Object.keys(REF).concat(Object.keys(ACTIVE)))].sort((a, b) => vcmp(b, a));
@@ -356,11 +289,11 @@ try {
   }).join('');
 
   el('src').innerHTML = 'Sources: <a href="https://www.php.net/supported-versions.php">php.net supported versions</a>; <a href="https://packages.sury.org/php/">packages.sury.org/php</a> (amd64), serving ' + esc(dists.join(', ')) +
-    (META.sury_missing.length ? ', not ' + esc(META.sury_missing.join(', ')) : '') + '; <a href="https://endoflife.date/">endoflife.date</a>. Snapshot of ' + esc(META.built) + ': rebuild it with the multissh-publish-report skill right after inventory.sh. An inventory.csv loaded above is judged against this same snapshot.';
+    (META.sury_missing.length ? ', not ' + esc(META.sury_missing.join(', ')) : '') + '; <a href="https://endoflife.date/">endoflife.date</a>. Snapshot of ' + esc(META.built) + ': rebuild it with the multissh-publish-report skill right after inventory.sh.';
 
-  addEventListener('claude:export', e => e.detail.setRows('#inv', D.rows.map(r => {
+  addEventListener('claude:export', e => e.detail.setRows('#inv', rows.map(r => {
     const o = {};
-    D.order.forEach(i => { o[lab(D.cols[i])] = r.failed && i >= 2 ? (i === 2 ? 'COLLECTION FAILED' : '') : (r.f[i] || ''); });
+    order.forEach(i => { o[lab(cols[i])] = r.failed && i >= 2 ? (i === 2 ? 'COLLECTION FAILED' : '') : (r.f[i] || ''); });
     o['OS status'] = ST[r.os.st];
     o['PHP status'] = r.php.map(p => p.v + ' ' + ST[p.st]).join(', ');
     return o;
@@ -368,8 +301,8 @@ try {
 
   const start = d => {
     Object.assign(S, d || {});
-    el('q').value = S.q; el('clean').checked = S.clean;
-    show(PUBLISHED, null);
+    el('q').value = S.q; el('list').value = S.list; el('clean').checked = S.clean;
+    render();
   };
   const hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) hot.snapshot(() => S);

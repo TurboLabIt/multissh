@@ -142,8 +142,6 @@ The scans keep CPU and disks busy for hours. When memory runs out, the kernel ki
 
 OS cells are green while the release still gets free security updates, red once it's end of life (endoflife.date). Each PHP build is green (branch supported by php.net, Sury's newest build installed, revision included), orange (branch end of life, but Sury still patches it for that OS release and its newest build is installed) or red (anything else). Details in [SKILL.md](.claude/skills/multissh-publish-report/SKILL.md).
 
-The page also checks another `inventory.csv` the same way, with no Claude in between: **Load an inventory.csv**, or drop the file on the page. It's read in the browser only, never saved, and judged against the PHP builds and end-of-life dates of the page's last publish.
-
 
 ## multissh, with profiles
 
