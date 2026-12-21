@@ -131,6 +131,18 @@ Ctrl+C while waiting stops the waiting, never the scans: whatever is there gets 
 The scans keep CPU and disks busy for hours. When memory runs out, the kernel kills the scan first (`oom_score_adj=1000`): the host reports an incomplete scan, the rest of the server lives on. A host where `clamav-daemon` is running is skipped: the scan would purge it.
 
 
+## The `inventory` report, on a claude.ai artifact
+
+`inventory.sh` collects one row per host into `/tmp/inventory.csv`. Within 30 minutes, Claude Code's project skill turns it into an interactive table on a claude.ai artifact (sort, search, filter by list, hide the all-green hosts):
+
+````shell
+/multissh-publish-report new
+/multissh-publish-report <artifact link or slug>
+````
+
+OS cells are green while the release still gets free security updates, red once it's end of life (endoflife.date). Each PHP build is green (branch supported by php.net, Sury's newest build installed, revision included), orange (branch end of life, but Sury still patches it for that OS release and its newest build is installed) or red (anything else). Details in [SKILL.md](.claude/skills/multissh-publish-report/SKILL.md).
+
+
 ## multissh, with profiles
 
 Instead of using the Operations Center, you can build profiles. 

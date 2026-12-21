@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Server inventory</title>
+<meta name="claude:search" content="An interactive table of a server fleet inventory, one row per host with its OS, kernel, SSH, nginx, MySQL and PHP versions. OS cells are green while the release still gets security updates and red once it is end of life; each PHP build is green, orange or red by how current and patched it is. Sort by any column, search, filter by server list or hide the all-green hosts.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Libre+Caslon+Text&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#0d1416);--ink:light-dark(#14161a,#e4eaea);--mute:light-dark(#586068,#94a3a5);
+--rule:light-dark(#dde2e5,#23333a);--head:light-dark(#f3f5f6,#132022);--teal:light-dark(#0b5d63,#62c6cc);
+--ok:light-dark(#d4efdc,#133a24);--ok-i:light-dark(#0a4a25,#a3e6b9);
+--warn:light-dark(#ffe1bd,#432b0b);--warn-i:light-dark(#7a3a00,#ffcd8a);
+--bad:light-dark(#fad2d2,#4a1717);--bad-i:light-dark(#8a1111,#ffb1b1);
+--na:light-dark(#eceff1,#1d2a2e);--na-i:light-dark(#495157,#b3bfc2)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+header,section,footer{max-width:1240px;margin:0 auto;padding:0 20px}
+header{padding-top:28px}
+h1{font:400 clamp(30px,4.6vw,48px)/1.08 "Libre Caslon Text",Georgia,serif;margin:0 0 8px}
+h2{font:400 26px/1.15 "Libre Caslon Text",Georgia,serif;margin:36px 0 10px}
+.sub{color:var(--mute);margin:0 0 18px;font-size:15px}
+.figs{display:flex;flex-wrap:wrap;border-top:2px solid var(--ink);border-bottom:1px solid var(--rule);margin-bottom:18px}
+.fig{flex:1 1 160px;padding:12px 16px 12px 0}
+.fig b{display:block;font-size:36px;line-height:1.1;font-weight:600}
+.fig span{color:var(--mute);font-size:14px}
+.fig.bad b{color:var(--bad-i)}.fig.warn b{color:var(--warn-i)}.fig.ok b{color:var(--ok-i)}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+input[type=search],select{font:inherit;font-size:16px;height:44px;padding:0 12px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink)}
+input[type=search]{flex:1 1 260px}
+label.tg{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+label.tg input{width:20px;height:20px;accent-color:var(--teal)}
+:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);margin:0 0 12px;padding:0}
+.legend li{list-style:none}
+.sw{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px}
+.sw.ok{background:var(--ok);outline:1px solid var(--ok-i)}.sw.warn{background:var(--warn);outline:1px solid var(--warn-i)}.sw.bad{background:var(--bad);outline:1px solid var(--bad-i)}
+.wrap{padding:0 20px}
+.scroll{overflow:auto;max-height:78vh;border:1px solid var(--rule);border-radius:8px}
+table{border-collapse:separate;border-spacing:0;font-size:14px;width:100%}
+th,td{padding:7px 10px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top;white-space:nowrap}
+thead th{position:sticky;top:0;background:var(--head);z-index:2}
+th:first-child,td:first-child{position:sticky;left:0;z-index:1;background:var(--bg);font-weight:500}
+thead th:first-child{z-index:3;background:var(--head)}
+th button{all:unset;cursor:pointer;font-weight:600;display:inline-flex;gap:4px;align-items:center;min-height:30px}
+th button:focus-visible{outline:2px solid var(--teal)}
+th button i{font-style:normal;color:var(--mute);width:1em}
+td.ok,.chip.ok{background:var(--ok);color:var(--ok-i)}
+td.warn,.chip.warn{background:var(--warn);color:var(--warn-i)}
+td.bad,.chip.bad{background:var(--bad);color:var(--bad-i)}
+td.na,.chip.na{background:var(--na);color:var(--na-i)}
+td[data-w]{cursor:pointer}
+.chip{font:inherit;font-size:13px;font-weight:500;border:0;border-radius:6px;padding:3px 8px;margin:0 4px 4px 0;cursor:pointer;min-height:28px}
+td.php{white-space:normal;min-width:15em;max-width:26em;padding-bottom:3px}
+td.www{white-space:normal;min-width:30em;max-width:44em;color:var(--mute)}
+td.fail{color:var(--bad-i);background:var(--bad);font-weight:600}
+#why{position:sticky;bottom:0;margin:0;padding:12px 16px;background:var(--ink);color:var(--bg);font-size:15px;border-radius:0 0 8px 8px}
+#count{color:var(--mute);font-size:14px;margin:8px 0 0}
+.refs td,.refs th{white-space:normal}
+.refs .scroll{max-height:none}
+footer{color:var(--mute);font-size:14px;padding-top:12px;padding-bottom:48px}
+footer a{color:var(--teal)}
+.rules{max-width:70ch}
+.rules li{margin-bottom:4px}
+@media(max-width:600px){table{font-size:13px}.fig b{font-size:28px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header>
+<h1 id="title">Server inventory</h1>
+<p class="sub" id="sub">Built by the multissh-publish-report skill from inventory.sh's CSV.</p>
+<div class="figs" id="figs"></div>
+<div class="tools">
+<input type="search" id="q" placeholder="Search hosts, versions, folders" aria-label="Search">
+<select id="list" aria-label="Server list"><option value="">All lists</option></select>
+<label class="tg"><input type="checkbox" id="clean"> Hide all-green hosts</label>
+</div>
+<ul class="legend">
+<li><span class="sw ok"></span>OS supported · PHP current and supported</li>
+<li><span class="sw warn"></span>PHP end of life, but on Sury's newest patched build</li>
+<li><span class="sw bad"></span>OS end of life · PHP to update or replace</li>
+<li>Tap a colored cell for the reason</li>
+</ul>
+</header>
+<div class="wrap">
+<div class="scroll"><table id="inv"><thead></thead><tbody></tbody></table></div>
+<p id="why" hidden aria-live="polite"></p>
+<p id="count"></p>
+</div>
+<section class="refs">
+<h2>PHP builds this report checks against</h2>
+<div class="scroll"><table id="refs"><thead><tr><th>Branch</th><th>php.net</th><th>Sury's newest build</th><th>OS releases at that build</th><th>OS releases behind it</th></tr></thead><tbody></tbody></table></div>
+<ul class="rules">
+<li><b>Green</b>: php.net still supports the branch and the build is Sury's newest of it, revision included.</li>
+<li><b>Orange</b>: php.net dropped the branch, but Sury still ships patched builds of it for the host's OS release, and the newest one is installed.</li>
+<li><b>Red</b>: everything else. The number after the dash counts: only the revision shown above, or a later one, carries the fixes. A build behind it, an OS release Sury no longer serves or stopped updating, and a distro's own build are all red.</li>
+<li><b>OS</b>: green while the release gets free security updates (Ubuntu standard support, Debian including LTS), red after. Paid extended support (Ubuntu Pro ESM, Debian ELTS) doesn't count.</li>
+</ul>
+</section>
+<footer id="src"></footer>
+<!--DATA-->
+<script>
+{
+const el = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+const dec = id => {
+  const s = el(id);
+  if (!s) return '';
+  const b = atob(s.textContent.trim()), u = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+  return new TextDecoder().decode(u);
+};
+
+// Debian's version comparison (dpkg --compare-versions), upstream part first, then revision
+const ord = c => c === undefined ? 0 : c === '~' ? -1 : /[0-9]/.test(c) ? 0 : /[A-Za-z]/.test(c) ? c.charCodeAt(0) : c.charCodeAt(0) + 256;
+const isDig = c => c !== undefined && c >= '0' && c <= '9';
+function verpart(a, b) {
+  let i = 0, j = 0;
+  while (i < a.length || j < b.length) {
+    while ((i < a.length && !isDig(a[i])) || (j < b.length && !isDig(b[j]))) {
+      const x = ord(a[i]), y = ord(b[j]);
+      if (x !== y) return x - y;
+      i++; j++;
+    }
+    while (a[i] === '0') i++;
+    while (b[j] === '0') j++;
+    let d = 0;
+    while (isDig(a[i]) && isDig(b[j])) { if (!d) d = a.charCodeAt(i) - b.charCodeAt(j); i++; j++; }
+    if (isDig(a[i])) return 1;
+    if (isDig(b[j])) return -1;
+    if (d) return d;
+  }
+  return 0;
+}
+const vsplit = v => { const k = v.lastIndexOf('-'); return k < 0 ? [v, ''] : [v.slice(0, k), v.slice(k + 1)]; };
+const vcmp = (a, b) => { const x = vsplit(a), y = vsplit(b); return verpart(x[0], y[0]) || verpart(x[1], y[1]); };
+// the same cut inventory-remote.sh makes: epoch and everything from the first "+" (Sury's build tag) go
+const norm = v => v.replace(/^[0-9]+:/, '').replace(/\+.*/, '');
+
+const ST = {ok: 'green', warn: 'orange', bad: 'red', na: 'not assessed'};
+const RANK = {na: 0, ok: 1, warn: 2, bad: 3};
+// the columns the page judges come first, the others follow in the CSV's own order
+const FIRST = ['reference', 'hostname', 'list_name', 'os', 'os_version', 'php_versions'];
+const LABEL = {reference: 'Reference', list_name: 'List', coll_date: 'Collected', hostname: 'Hostname', os: 'OS', os_version: 'Version', kernel: 'Kernel', ssh_version: 'SSH', nginx_version: 'nginx', mysql_version: 'MySQL', php_versions: 'PHP'};
+const lab = c => LABEL[c] || c;
+
+try {
+  if (!el('data-csv')) throw new Error('no data: build-report.sh fills this page in');
+
+  const META = JSON.parse(dec('data-meta'));
+  const TODAY = META.date;
+
+  // php.net: the branches it still supports, with their latest release
+  const PHPNET = JSON.parse(dec('data-php')), ACTIVE = {};
+  for (const maj in PHPNET) for (const b in PHPNET[maj]) ACTIVE[b] = PHPNET[maj][b].version;
+
+  // endoflife.date, one list of releases per distro
+  const EOL = {};
+  document.querySelectorAll('script[id^="data-eol-"]').forEach(s => { EOL[s.id.slice(9)] = JSON.parse(dec(s.id)); });
+
+  // Sury: the newest build of each branch per OS release, then the newest of all OS releases
+  const SURY = {}, REF = {};
+  dec('data-sury').split('\n').forEach(l => {
+    const p = l.trim().split(/\s+/), m = /^php([0-9]+\.[0-9]+)-cli$/.exec(p[1] || '');
+    if (!m || !p[2]) return;
+    const d = p[0], b = m[1], v = norm(p[2]);
+    SURY[d] = SURY[d] || {};
+    if (!SURY[d][b] || vcmp(v, SURY[d][b]) > 0) SURY[d][b] = v;
+  });
+  for (const d in SURY) for (const b in SURY[d]) if (!REF[b] || vcmp(SURY[d][b], REF[b]) > 0) REF[b] = SURY[d][b];
+
+  function osInfo(os, ver) {
+    const name = (os + ' ' + ver).trim();
+    const rel = (EOL[os] || []).find(r => String(r.cycle) === ver);
+    if (!rel) return {st: 'na', code: '', why: name ? 'endoflife.date knows nothing about ' + name : 'the OS wasn’t reported'};
+    const code = rel.codename ? String(rel.codename).split(' ')[0].toLowerCase() : '';
+    const full = name + (rel.codename ? ' (' + rel.codename + ')' : '');
+    if (rel.eol === false || (typeof rel.eol === 'string' && rel.eol >= TODAY))
+      return {st: 'ok', code, why: full + ' gets security updates until ' + (typeof rel.eol === 'string' ? rel.eol : 'further notice')};
+    const ext = typeof rel.extendedSupport === 'string' ? '; paid extended support only, until ' + rel.extendedSupport : '';
+    return {st: 'bad', code, why: full + ' is end of life' + (typeof rel.eol === 'string' ? ' since ' + rel.eol : '') + ext};
+  }
+
+  function phpInfo(v, code) {
+    const m = /^([0-9]+\.[0-9]+)\./.exec(v);
+    if (!m) return {st: 'bad', why: 'not a PHP version this page can read'};
+    const b = m[1], ref = REF[b], here = code && SURY[code] ? SURY[code][b] : undefined, up = ACTIVE[b];
+    const fresh = !!ref && vcmp(v, ref) >= 0;
+    if (up && fresh) return {st: 'ok', why: 'php.net supports PHP ' + b + ' (latest ' + up + ') and this is Sury’s newest build, ' + ref};
+    if (!up && fresh && here && vcmp(here, ref) >= 0)
+      return {st: 'warn', why: 'PHP ' + b + ' is end of life at php.net, but Sury still ships patched builds of it for ' + code + ' and this is the newest, ' + ref};
+    let why = up ? 'php.net supports PHP ' + b + ' (latest ' + up + ')' : 'PHP ' + b + ' is end of life at php.net';
+    if (!ref) why += ', and Sury builds no PHP ' + b + ' at all';
+    else if (!code) why += '; Sury’s builds don’t cover this OS';
+    else if (!SURY[code]) why += '; Sury doesn’t serve ' + code + ' (its patched build is ' + ref + ')';
+    else if (!here) why += '; Sury builds no PHP ' + b + ' for ' + code;
+    else if (vcmp(here, ref) < 0) why += '; Sury stopped at ' + here + ' on ' + code + ', the patched build is ' + ref;
+    else why += '; Sury’s patched build is ' + ref + ', this one is older';
+    return {st: 'bad', why};
+  }
+
+  // the CSV: header, then one row per host; a failed one is "reference|list_name|COLLECTION FAILED"
+  const lines = dec('data-csv').split('\n').filter(l => l.trim() !== '');
+  const cols = lines[0].split('|');
+  const ix = n => cols.indexOf(n);
+  const order = FIRST.map(ix).filter(i => i >= 0).concat(cols.map((c, i) => i).filter(i => FIRST.indexOf(cols[i]) < 0));
+  const C = {os: ix('os'), ver: ix('os_version'), php: ix('php_versions'), host: ix('hostname'), list: ix('list_name'), www: ix('/var/www')};
+  const WHY = [];
+  const rows = lines.slice(1).map((l, n) => {
+    const f = l.split('|').map(x => x.trim()), r = {n, f, failed: f[2] === 'COLLECTION FAILED' && f.length < cols.length};
+    r.key = (!r.failed && f[C.host]) || f[0];
+    if (r.failed) { r.os = {st: 'na', why: ''}; r.php = []; r.st = 'bad'; return r; }
+    r.os = osInfo(f[C.os] || '', f[C.ver] || '');
+    r.os.w = WHY.push(f[0] + ' · ' + r.os.why) - 1;
+    r.php = (f[C.php] || '').split(',').map(x => x.trim()).filter(Boolean).map(v => {
+      const p = phpInfo(v, r.os.code);
+      p.v = v;
+      p.w = WHY.push(f[0] + ' · PHP ' + v + ': ' + p.why) - 1;
+      return p;
+    });
+    r.st = [r.os.st].concat(r.php.map(p => p.st)).reduce((a, s) => RANK[s] > RANK[a] ? s : a, 'na');
+    return r;
+  });
+
+  // the figures count servers, not rows: several references can sit on one host
+  const servers = new Set(rows.map(r => r.key));
+  const count = test => new Set(rows.filter(test).map(r => r.key)).size;
+  const nAttn = count(r => r.st === 'bad'), nOs = count(r => r.os.st === 'bad');
+  const nPhpBad = count(r => r.php.some(p => p.st === 'bad')), nPhpWarn = count(r => r.php.some(p => p.st === 'warn'));
+  const nFail = rows.filter(r => r.failed).length;
+  const lists = [...new Set(rows.map(r => r.f[C.list]).filter(Boolean))];
+
+  el('title').textContent = nAttn ? nAttn + ' of ' + servers.size + ' servers need attention' : 'All ' + servers.size + ' servers are in order';
+  el('sub').textContent = 'Inventory of ' + (lists.join(', ') || 'no list') + ', collected ' + META.csv_time + '. Checked against php.net, Sury and endoflife.date on ' + META.built + '.';
+  const figs = [
+    {n: servers.size, l: 'servers, in ' + rows.length + ' rows'},
+    {n: nOs, l: 'on an end-of-life OS', c: nOs ? 'bad' : 'ok'},
+    {n: nPhpBad, l: 'with PHP to update or replace', c: nPhpBad ? 'bad' : 'ok'},
+    {n: nPhpWarn, l: 'on end-of-life PHP Sury still patches', c: nPhpWarn ? 'warn' : 'ok'}
+  ];
+  if (nFail) figs.push({n: nFail, l: 'hosts didn’t answer', c: 'bad'});
+  el('figs').innerHTML = figs.map(x => '<div class="fig ' + (x.c || '') + '"><b>' + x.n + '</b><span>' + esc(x.l) + '</span></div>').join('');
+  el('list').innerHTML += lists.map(x => '<option value="' + esc(x) + '">' + esc(x.replace(/\.txt$/, '')) + '</option>').join('');
+
+  const S = {q: '', list: '', clean: false, col: -1, dir: 1};
+
+  function cell(r, i) {
+    const v = r.f[i] || '';
+    if (i === C.os || i === C.ver) return '<td class="' + r.os.st + '" data-w="' + r.os.w + '" title="' + esc(r.os.why) + '">' + esc(v) + '</td>';
+    if (i === C.php) return '<td class="php">' + r.php.map(p => '<button class="chip ' + p.st + '" data-w="' + p.w + '" title="' + esc(p.why) + '">' + esc(p.v) + '</button>').join('') + '</td>';
+    return '<td' + (i === C.www ? ' class="www"' : '') + '>' + esc(v) + '</td>';
+  }
+  const rowHtml = r => '<tr>' + (r.failed
+    ? cell(r, 0) + '<td class="fail" colspan="' + (cols.length - 1) + '">' + esc(r.f[1] || '') + ': collection failed, the host didn’t hand its row back</td>'
+    : order.map(i => cell(r, i)).join('')) + '</tr>';
+
+  function render() {
+    el('inv').tHead.innerHTML = '<tr>' + order.map(i => '<th><button data-c="' + i + '" aria-label="Sort by ' + esc(lab(cols[i])) + '">' + esc(lab(cols[i])) + '<i>' + (S.col === i ? (S.dir > 0 ? '↑' : '↓') : '') + '</i></button></th>').join('') + '</tr>';
+    const q = S.q.trim().toLowerCase();
+    let shown = rows.filter(r => (!S.list || r.f[C.list] === S.list) && (!S.clean || r.st !== 'ok') && (!q || r.f.join(' ').toLowerCase().includes(q)));
+    if (S.col >= 0) shown = shown.slice().sort((a, b) => S.dir * (a.f[S.col] || '').localeCompare(b.f[S.col] || '', undefined, {numeric: true, sensitivity: 'base'}) || a.n - b.n);
+    el('inv').tBodies[0].innerHTML = shown.map(rowHtml).join('');
+    el('count').textContent = 'Showing ' + shown.length + ' of ' + rows.length + ' rows' + (S.col >= 0 ? ', sorted by ' + lab(cols[S.col]) : '') + '.';
+  }
+
+  el('inv').addEventListener('click', e => {
+    const h = e.target.closest('[data-c]');
+    if (h) { const c = +h.dataset.c; S.dir = S.col === c ? -S.dir : 1; S.col = c; render(); return; }
+    const w = e.target.closest('[data-w]');
+    if (w) { el('why').textContent = WHY[+w.dataset.w]; el('why').hidden = false; }
+  });
+  el('q').addEventListener('input', e => { S.q = e.target.value; render(); });
+  el('list').addEventListener('change', e => { S.list = e.target.value; render(); });
+  el('clean').addEventListener('change', e => { S.clean = e.target.checked; render(); });
+
+  // the reference builds: what each color above was judged against
+  const branches = [...new Set(Object.keys(REF).concat(Object.keys(ACTIVE)))].sort((a, b) => vcmp(b, a));
+  const dists = Object.keys(SURY).sort();
+  el('refs').tBodies[0].innerHTML = branches.map(b => {
+    const at = dists.filter(d => SURY[d][b] && REF[b] && vcmp(SURY[d][b], REF[b]) >= 0);
+    const behind = dists.filter(d => SURY[d][b] && vcmp(SURY[d][b], REF[b]) < 0).map(d => d + ' ' + SURY[d][b]);
+    return '<tr><td><b>' + esc(b) + '</b></td><td>' + (ACTIVE[b] ? 'supported, latest ' + esc(ACTIVE[b]) : 'end of life') + '</td><td>' + esc(REF[b] || 'none') + '</td><td>' + esc(at.join(', ')) + '</td><td>' + esc(behind.join(', ')) + '</td></tr>';
+  }).join('');
+
+  el('src').innerHTML = 'Sources: <a href="https://www.php.net/supported-versions.php">php.net supported versions</a>; <a href="https://packages.sury.org/php/">packages.sury.org/php</a> (amd64), serving ' + esc(dists.join(', ')) +
+    (META.sury_missing.length ? ', not ' + esc(META.sury_missing.join(', ')) : '') + '; <a href="https://endoflife.date/">endoflife.date</a>. Snapshot of ' + esc(META.built) + ': rebuild it with the multissh-publish-report skill right after inventory.sh.';
+
+  addEventListener('claude:export', e => e.detail.setRows('#inv', rows.map(r => {
+    const o = {};
+    order.forEach(i => { o[lab(cols[i])] = r.failed && i >= 2 ? (i === 2 ? 'COLLECTION FAILED' : '') : (r.f[i] || ''); });
+    o['OS status'] = ST[r.os.st];
+    o['PHP status'] = r.php.map(p => p.v + ' ' + ST[p.st]).join(', ');
+    return o;
+  })));
+
+  const start = d => {
+    Object.assign(S, d || {});
+    el('q').value = S.q; el('list').value = S.list; el('clean').checked = S.clean;
+    render();
+  };
+  const hot = window.claude && window.claude.hot;
+  if (hot && hot.snapshot) hot.snapshot(() => S);
+  if (hot && hot.ready) hot.ready(start); else start(hot && hot.data ? hot.data : {});
+} catch (err) {
+  el('title').textContent = 'The report didn’t load';
+  el('sub').textContent = String(err && err.message || err);
+}
+}
+</script>
+</body>
+</html>
