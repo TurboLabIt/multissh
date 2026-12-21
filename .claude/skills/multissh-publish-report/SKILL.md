@@ -36,7 +36,7 @@ Then read `/tmp/inventory.csv` in full: it is the data you are about to publish.
 A plain page, published from the file with `mcp__claude-artifacts__publish_files` and `files: [{as: "index.html", path: "<OUT>"}]`. Not an artifact type, even if guide suggests the Data one: build-report.sh generates the whole page, every run. Call `guide` with topic `pages` first if this session hasn't yet.
 
 - **new**: no slug; title `Server inventory`, icon `table`
-- **update**: `get_artifact` on the link or slug for its `version` and `read`, then `list_files`, then publish_files with `slug`, `base_version` = that version, `shared_live` = `read` when it's `users`, `org` or `public`, and the same `index.html` file. No title, no icon: the artifact keeps its own. On a version conflict, get_artifact again and retry once: the page is rebuilt from scratch every time, there's nothing to merge
+- **update**: `get_artifact` on the link or slug for its `version` and `read`. Then `read_artifact` with `limit: 10`: a page of this skill has `<meta name="generator" content="multissh-publish-report">` in there. Without it, the link points at some other artifact: stop and ask the user before replacing it. Then `list_files`, then publish_files with `slug`, `base_version` = that version, `shared_live` = `read` when it's `users`, `org` or `public`, and the same `index.html` file. No title, no icon: the artifact keeps its own. On a version conflict, get_artifact again and retry once: the page is rebuilt from scratch every time, there's nothing to merge
 
 ## 4. Reply
 
